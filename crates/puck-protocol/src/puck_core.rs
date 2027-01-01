@@ -97,7 +97,7 @@ pub const FIRMWARE_VERSION_MAJOR: u8 = 0;
 /// Firmware minor version reported by diagnostics.
 pub const FIRMWARE_VERSION_MINOR: u8 = 1;
 /// Firmware patch version reported by diagnostics.
-pub const FIRMWARE_VERSION_PATCH: u8 = 0;
+pub const FIRMWARE_VERSION_PATCH: u8 = 1;
 /// Default dB subtracted from the raw PHY RSSI magnitude before reporting to
 /// Steam (same compensation as `OpenPuck`).
 pub const DEFAULT_RSSI_OFFSET_DB: u8 = 20;
@@ -192,7 +192,7 @@ pub const fn next_tx_boost(prev: bool, live: bool, health_pct: u8) -> bool {
 /// nearby controller's receiver.
 #[must_use]
 pub const fn next_backoff(prev: bool, raw_rssi_dbm: i16) -> bool {
-    if raw_rssi_dbm == 0 {
+    if raw_rssi_dbm == i16::MIN {
         return false;
     }
     if prev {
@@ -340,7 +340,8 @@ pub struct Slot {
     pub has_input: bool,
     pub last_input: PuckInput,
     pub last_input_ms: Option<u32>,
-    /// Microsecond timestamp of the last streamed input HID report (2 ms pacing).
+    /// Microsecond timestamp of the last streamed Steam input HID report
+    /// (4 ms steady cadence in firmware).
     pub last_input_hid_us: u64,
     pub input_q: [InputSample; INPUT_QLEN],
     pub input_q_head: u8,
@@ -809,6 +810,7 @@ impl Puck {
         s.link_confirm_ms = None;
         s.last_attempt_ms = None;
         s.link_rssi = 0;
+        s.link_rssi_q16 = 0;
         s.link_sat = 0;
         s.rumble_on = false;
         s.rumble_low = 0;
@@ -1036,11 +1038,16 @@ impl Puck {
         // on the current channel. Never scan channels or sweep gain/amplitude
         // automatically while recovering, because changing the session during
         // a reconnect makes the controller flap between connect and disconnect.
-        self.rx_gain_pct = DEFAULT_PUCK_RX_GAIN_PCT;
-        self.tx_amp = DEFAULT_PUCK_TX_AMP;
-        self.rx_agc = DEFAULT_PUCK_RX_AGC;
-        self.radio_cfg_dirty = true;
-        self.dirty = true;
+        if self.rx_gain_pct != DEFAULT_PUCK_RX_GAIN_PCT
+            || self.tx_amp != DEFAULT_PUCK_TX_AMP
+            || self.rx_agc != DEFAULT_PUCK_RX_AGC
+        {
+            self.rx_gain_pct = DEFAULT_PUCK_RX_GAIN_PCT;
+            self.tx_amp = DEFAULT_PUCK_TX_AMP;
+            self.rx_agc = DEFAULT_PUCK_RX_AGC;
+            self.radio_cfg_dirty = true;
+            self.dirty = true;
+        }
     }
 
     /// Restores the radio settings saved before an auto-tune sweep.
@@ -1365,6 +1372,19 @@ impl Puck {
                     s.hidq_tail = 0;
                     clear_relay_slot(s);
                     s.link_confirm_ms = None;
+                    s.last_attempt_ms = None;
+                    s.link_rssi_q16 = 0;
+                    s.link_sat = 0;
+                    s.rumble_on = false;
+                    s.rumble_low = 0;
+                    s.rumble_high = 0;
+                    s.rumble_last_ms = 0;
+                    s.last79_ms = None;
+                    s.conn_edge_ms = 0;
+                    s.disc_edge_ms = None;
+                    s.last7b_ms = None;
+                    s.last43_ms = None;
+                    s.poll_pid = 0;
                     if Self::rec_empty(&rec) {
                         let was_used = s.used;
                         s.used = false;
@@ -2624,8 +2644,28 @@ fn output_body_len(rid: u8) -> usize {
 }
 
 /// Pushes an outbound HID report into a slot ring, evicting the oldest when full.
+///
+/// Steam-mode input reports (`0x42`/`0x45`/`0x47`) are coalesced: if an input
+/// report is already queued for this slot it is replaced in place with the
+/// newest state. The firmware drains the single pending input at a steady
+/// cadence, so bursts do not overflow the queue and stale inputs are never
+/// forwarded ahead of newer ones.
 fn hid_push(slot: &mut Slot, rid: u8, body: &[u8]) {
     let n = body.len().min(HID_BODY_MAX);
+    if matches!(rid, 0x42 | 0x45 | 0x47) {
+        let head = usize::from(slot.hidq_head);
+        let mut i = usize::from(slot.hidq_tail);
+        while i != head {
+            if matches!(slot.hidq[i].rid, 0x42 | 0x45 | 0x47) {
+                let msg = &mut slot.hidq[i];
+                msg.rid = rid;
+                msg.len = n as u8;
+                msg.body[..n].copy_from_slice(&body[..n]);
+                return;
+            }
+            i = (i + 1) % HID_QLEN;
+        }
+    }
     let head = usize::from(slot.hidq_head);
     let next = (head + 1) % HID_QLEN;
     if next == usize::from(slot.hidq_tail) {
@@ -2720,7 +2760,14 @@ mod tests {
                 let _ = p.handle_feature_set(0, 1, &buf[..n], 1000);
                 if len > 1 {
                     let _ = p.handle_output_set(0, buf[0], &buf[1..n], 1000);
+                    p.handle_switch_output(0, buf[0], &buf[1..n]);
                 }
+                p.handle_dualsense_output(0, &buf[..n], 1000);
+                p.handle_xinput_rumble(0, &buf[..n], 1000);
+                let _ = p.status_data(1000);
+                p.status_task(1000);
+                p.rumble_watchdog_task(1000);
+                p.update_link_edges(1000);
             }
         }
     }
@@ -2748,7 +2795,8 @@ mod tests {
         assert!(!next_tx_boost(true, true, 70));
         // Too-close backoff with hysteresis (also applies while disconnected
         // if the last recent reading was strong).
-        assert!(!next_backoff(false, 0));
+        assert!(!next_backoff(false, i16::MIN));
+        assert!(next_backoff(false, 0));
         assert!(next_backoff(false, -30));
         assert!(!next_backoff(false, -46));
         assert!(next_backoff(false, -45));
@@ -2909,7 +2957,7 @@ mod tests {
         let mut buf = [0u8; 64];
         assert_eq!(p.handle_feature_get(0, 2, &mut buf), Some(64));
         let text = core::str::from_utf8(&buf[4..4 + 17]).unwrap_or("");
-        assert_eq!(text, "PhantomPuck 0.1.0");
+        assert_eq!(text, "PhantomPuck 0.1.1");
     }
 
     #[test]
@@ -3121,6 +3169,35 @@ mod tests {
         let h = p.hid_peek(0).unwrap();
         assert_eq!(h.rid, 0x43);
         assert_eq!(h.body[..2], [2, 55]);
+    }
+
+    #[test]
+    fn steam_input_reports_coalesce_to_latest() {
+        let mut p = mk();
+        let mut rec = [0u8; 24];
+        rec[0] = 1;
+        p.set_bond(0, rec);
+        p.configured = true;
+        let mut report = [0u8; 46];
+        report[0] = 0x45;
+        report[1] = 1;
+        report[2] = 0x11;
+        let mut payload = [0u8; 1 + 2 + 46];
+        payload[0] = 0xF1;
+        payload[1] = 46;
+        payload[2] = 6;
+        payload[3..49].copy_from_slice(&report);
+        assert!(p.process_reply(0, &payload, 100, None));
+        report[1] = 2;
+        report[2] = 0x22;
+        payload[3..49].copy_from_slice(&report);
+        assert!(p.process_reply(0, &payload, 110, None));
+        let h = p.hid_peek(0).unwrap();
+        assert_eq!(h.rid, 0x45);
+        assert_eq!(h.body[0], 2);
+        assert_eq!(h.body[1], 0x22);
+        p.hid_pop(0);
+        assert!(p.hid_peek(0).is_none());
     }
 
     #[test]
@@ -3447,6 +3524,22 @@ mod tests {
         assert!(!p.rx_agc);
         assert!(p.radio_cfg_dirty);
         assert_eq!(p.session_channel, DEFAULT_SESSION_CHANNEL);
+    }
+
+    #[test]
+    fn auto_retune_does_not_dirty_flash_when_defaults_already_active() {
+        let mut p = mk();
+        let mut rec = [0u8; 24];
+        rec[0] = 1;
+        p.set_bond(0, rec);
+        p.dirty = false;
+        p.radio_cfg_dirty = false;
+        assert!(p.process_reply(0, &[0xF1], 100, None));
+        p.auto_retune_task(1_100);
+        assert!(!p.dirty);
+        p.auto_retune_task(2_600);
+        assert!(!p.dirty);
+        assert!(!p.radio_cfg_dirty);
     }
 
     #[test]

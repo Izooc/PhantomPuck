@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1
+
+- Steam-mode input reports (`0x42`/`0x45`/`0x47`) coalesce to the newest state
+  in the HID queue and drain at a steady 4 ms (250 Hz) cadence, smoothing RF
+  arrival jitter without building latency. DualSense input reports remain paced
+  at 2 ms (500 Hz).
+- Link-controller robustness fixes: link decisions use a separate 64-sample
+  smoothed uncompensated raw RSSI, the reported RSSI uses a 256-sample Q16
+  fixed-point EWMA, too-close detection uses an explicit no-sample sentinel and
+  works across a link drop, automatic radio recovery only marks flash dirty when
+  a default actually changes, and bond rewrites reset all per-slot state.
+
 ## 0.1.0
 
 - Initial standalone ESP32-S3 **PhantomPuck** firmware and `puck-protocol` crate.

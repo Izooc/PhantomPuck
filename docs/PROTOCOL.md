@@ -316,7 +316,7 @@ an unknown op.
 
 | Offset | Size | Field |
 | ---: | ---: | :--- |
-| `0..3` | 3 | firmware version major, minor, patch (`0.1.0`) |
+| `0..3` | 3 | firmware version major, minor, patch (`0.1.1`) |
 | `3` | 1 | USB presentation mode (`0..=3`) |
 | `4` | 1 | bonded slot mask |
 | `5` | 1 | live slot mask (replied within 1000 ms) |
@@ -362,7 +362,7 @@ Request: `[TCFG][0x17][slot]` (`slot` `0..3`). 30-byte response:
 | `6..30` | 24 | raw bond record (`proteus_uuid[4]`, `ibex_uuid[4]`, `serial[16]`) |
 
 The identity string returned by feature report 2, command `0xAE`, index `3` is
-`PhantomPuck <version>` (currently `PhantomPuck 0.1.0`).
+`PhantomPuck <version>` (currently `PhantomPuck 0.1.1`).
 
 Translated rumble (DualSense output `0x02`, Xbox 360 rumble, and Switch Pro HD
 rumble in output `0x01`/`0x10`) is scaled 2x and mapped onto the controller's
@@ -409,8 +409,11 @@ Feature and output handling matches `OpenPuck`:
   slot disconnected for 2 seconds, and then relays once.
 - Input (`0x42`/`0x45`/`0x47`) and aux (`0x43`/`0x44`) reports are forwarded
   verbatim; input content is deduplicated ignoring the sequence byte, and a
-  neutral `0x45` is sent on a link-drop edge. Host forwarding is muted while
-  USB is suspended and for 1500 ms after resume.
+  neutral `0x45` is sent on a link-drop edge. Steam-mode input reports are
+  coalesced to the newest state in the HID queue and drained at a steady 4 ms
+  (250 Hz) cadence to smooth RF arrival jitter; DualSense input is paced at
+  2 ms (500 Hz). Host forwarding is muted while USB is suspended and for
+  1500 ms after resume.
 - Status reports: `0x79` connection edges (resend every 750 ms until host ack,
   disconnect resend bounded to 6 s), `0x7B` every 500 ms with RSSI (matching the
   real puck's ~2 Hz status cadence), and a synthesized 14-byte `0x43` battery

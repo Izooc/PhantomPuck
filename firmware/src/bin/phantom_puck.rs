@@ -313,7 +313,10 @@ fn try_hid_write(writer: &mut SlotWriter, report: &[u8]) -> bool {
 /// Drains queued HID reports for one slot while the endpoint accepts them.
 fn drain_slot(slot: usize, writer: &mut SlotWriter, shared: &RefCell<Puck>) {
     const MAX_REPORTS_PER_PASS: usize = 8;
-    const INPUT_PACE_US: u64 = 2_000;
+    /// Steady Steam-mode input cadence: 250 Hz, matching the controller/puck rate.
+    /// Input reports are coalesced to the latest state in `hid_push`, so this
+    /// smooths RF arrival jitter without building latency.
+    const INPUT_PACE_US: u64 = 4_000;
     for _ in 0..MAX_REPORTS_PER_PASS {
         let Some(msg) = shared.borrow_mut().hid_peek(slot) else {
             break;
@@ -384,7 +387,7 @@ fn apply_radio_config(
             if recent_rssi && p.raw_rssi_seen {
                 p.raw_rssi_avg_dbm
             } else {
-                0
+                i16::MIN
             },
         )
     };

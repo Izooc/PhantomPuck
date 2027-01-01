@@ -10,7 +10,7 @@ on:
         description: "Release tag (created if it does not exist)"
         required: true
         type: string
-        default: "v0.1.0"
+        default: "v0.1.1"
 
 permissions: {}
 

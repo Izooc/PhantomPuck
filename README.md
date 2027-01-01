@@ -22,11 +22,11 @@ PhantomPuck turns an ESP32-S3 board into a wireless USB receiver for the Steam C
 The board's native USB port uses D+ on GPIO20 and D- on GPIO19. UART logs use GPIO43 TX at 921600 baud.
 
 > [!WARNING]
-> The controller firmware transmits over 2.4 GHz. Only use it where permitted, and follow your local rules for radio bands, power, and airtime. The sniffer firmware is receive-only.
+> The puck firmware transmits over 2.4 GHz. Only use it where permitted, and follow your local rules for radio bands, power, and airtime. The sniffer firmware is receive-only.
 
 ## Download and flash
 
-Download the latest [`phantom_puck` firmware](https://github.com/Izooc/PhantomPuck/releases/latest) from Releases. The release also includes a receive-only `phantom_sniffer` build, the configuration tools, and checksums. **You do not need to build the firmware on your computer.**
+Download the latest [`phantom_puck` firmware](https://github.com/Izooc/PhantomPuck/releases/latest) from Releases. The release also includes a receive-only `phantom_sniffer` build, the configuration tools, checksums, and the project's license/third-party/source notices. **You do not need to build the firmware on your computer.**
 
 Install the prebuilt `espflash` program for your operating system from its [latest release](https://github.com/esp-rs/espflash/releases/latest), then connect the board.
 
@@ -51,7 +51,7 @@ To use the sniffer, flash the `phantom_sniffer` file from the same PhantomPuck r
 <details>
 <summary>Building firmware from source (optional)</summary>
 
-Most users should use the prebuilt files above. To build the controller firmware yourself, install the ESP32-S3 toolchain:
+Most users should use the prebuilt files above. To build the puck firmware yourself, install the ESP32-S3 toolchain:
 
 ```bash
 cargo install espup espflash
@@ -90,9 +90,9 @@ The new mode is saved and the board restarts. Pair the controller in Steam Contr
 
 ## Change settings and remap paddles
 
-Open the web configurator at [PhantomPuck](https://izooc.github.io/PhantomPuck/) (or [`tools/remap.html`](tools/remap.html) locally) in Chrome or Edge, connect the board in Steam Controller Puck mode, make your changes, and choose **Save all modes**. The page can change paddle mappings, radio settings, and the USB mode, and shows connection status and saved pairings.
+Open the web configurator at [PhantomPuck](https://izooc.github.io/PhantomPuck/) (or [`tools/remap.html`](tools/remap.html) locally) in Chrome or Edge, connect the board in Steam Controller Puck mode, make your changes, and choose **Save all modes**. The page shows live link status and saved pairings and lets you change paddle mappings. Radio settings (including USB mode) are inside an **Advanced radio settings** section that is collapsed by default; you do not need to touch them for normal remapping.
 
-There is also a command-line tool at [`tools/phantom_config.py`](tools/phantom_config.py). It requires Python and `hidapi` (`pip install hidapi`); run it with `--help` to see available commands.
+There is also a command-line tool at [`tools/phantom_config.py`](tools/phantom_config.py). It requires Python and `hidapi` (`pip install hidapi`; optional host dependencies are listed in [`DEPENDENCIES.md`](DEPENDENCIES.md)); run it with `--help` to see available commands.
 
 ## More information
 
@@ -101,6 +101,8 @@ There is also a command-line tool at [`tools/phantom_config.py`](tools/phantom_c
 - [Change history](CHANGELOG.md)
 - [License](LICENSE)
 - [Third-party notices and attributions](THIRD_PARTY_NOTICES.md)
-- [Firmware dependency license inventory](DEPENDENCIES.md)
+- [Dependency and license inventory (firmware crates and host tools)](DEPENDENCIES.md)
+
+PhantomPuck is licensed under the GNU Affero General Public License v3.0 only (`AGPL-3.0-only`). The vendored `crates/sdr-core` from `esp32-sdr-rs` retains its original `GPL-3.0-or-later` license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 PhantomPuck is an independent project and is not affiliated with or endorsed by Valve, Sony, Microsoft, or Nintendo. Product names and trademarks belong to their respective owners.
