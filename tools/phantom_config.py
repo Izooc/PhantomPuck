@@ -28,7 +28,9 @@ Operations:
     0x1C/0x1D set/get adaptive polling (0/1)
     0x1E     get extended link diagnostics (raw/smoothed RSSI, boost/backoff state)
 
-Reports use HID report ID 2. Requires the Python `hid` module (`pip install hidapi`).
+Reports use HID report ID 2. Requires the optional Python `hid` module from the
+`hidapi` package (`pip install hidapi`; multiple upstream license choices; not
+bundled with PhantomPuck).
 
 Examples:
     python3 tools/phantom_config.py get

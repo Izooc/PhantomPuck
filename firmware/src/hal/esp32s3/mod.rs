@@ -4,7 +4,8 @@
 //! crystal-locked `16 MHz` SYSTIMER / `240 MHz` CCOUNT triggers.
 //!
 //! Register findings build on open ESP32 SDR research from `newmodem` (MIT/Apache-2.0),
-//! `esp-sdr` (GPL-3.0), `esp-dect` (GPL-3.0-or-later), `eSpDR` (0BSD), `esp32-sdr-trx` (0BSD),
+//! `esp-sdr` (GPL-3.0), `esp-dect` (`dect_rx.c`/`dect_mac.c` findings, GPL-3.0-or-later;
+//! project overall AGPL-3.0-or-later), `eSpDR` (0BSD), `esp32-sdr-trx` (0BSD),
 //! `esp32-space-observatory` (GPL-3.0), and public hardware findings from `NoModem`
 //! (AGPL-3.0; no `NoModem` source code is included). See `THIRD_PARTY_NOTICES.md`.
 

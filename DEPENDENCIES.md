@@ -1,6 +1,20 @@
-# Firmware dependency inventory
+# Dependency inventory
 
-This file lists the crates resolved by `firmware/Cargo.lock` (direct and transitive) and the license expression declared in each crate's `Cargo.toml`. It is generated from the lockfile and local crate metadata. Registry dependencies are not vendored in this repository; their exact upstream sources, copyright notices, and license texts are available from the repositories/registries listed. The separate vendored copy of `crates/sdr-core` from `esp32-sdr-rs` is described in `THIRD_PARTY_NOTICES.md`.
+## Host tools
+
+The host tools are `tools/remap.html` (browser-native WebHID; no third-party JavaScript libraries) and `tools/phantom_config.py` (Python 3 standard library plus an optional `hid` module for talking to the device).
+
+| Component | When needed | License / terms | Upstream |
+| :--- | :--- | :--- | :--- |
+| Python 3 standard library | Running `tools/phantom_config.py` | Python Software Foundation License Version 2 | https://www.python.org/ |
+| `hidapi` (provides Python module `hid`) | Optional; only when running `tools/phantom_config.py` against hardware (`pip install hidapi`) | User may choose among the upstream license options: GPL-3.0, BSD-style, or the original cython-hidapi license | https://github.com/trezor/cython-hidapi |
+| Node.js | Only for the CI syntax check of the WebHID JavaScript; not a runtime dependency | MIT | https://nodejs.org/ |
+
+Neither the Python interpreter nor `hidapi` is bundled in this repository or in the firmware release bundle. If you redistribute a bundle that includes them, you are responsible for complying with their licenses.
+
+## Firmware crates
+
+This section lists the crates resolved by `firmware/Cargo.lock` (direct and transitive) and the license expression declared in each crate's `Cargo.toml`. It is generated from the lockfile and local crate metadata. Registry dependencies are not vendored in this repository; their exact upstream sources, copyright notices, and license texts are available from the repositories/registries listed. The separate vendored copy of `crates/sdr-core` from `esp32-sdr-rs` is described in `THIRD_PARTY_NOTICES.md`.
 
 The project itself is licensed under **AGPL-3.0-only** (see `LICENSE`); the vendored `crates/sdr-core` is from `esp32-sdr-rs` under **GPL-3.0-or-later** (see `THIRD_PARTY_NOTICES.md`).
 

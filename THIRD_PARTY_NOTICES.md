@@ -24,6 +24,12 @@ GPLv3 and AGPLv3 permit combining covered modules in one project (see GPLv3
 section 13 and AGPLv3 section 13); the full GPLv3 text is included at
 [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt).
 
+Because the firmware crate directly contains both AGPL-3.0-only PhantomPuck code
+and GPL-3.0-or-later files originating from esp32-sdr-rs, `firmware/Cargo.toml`
+declares the package-level SPDX expression
+`AGPL-3.0-only AND GPL-3.0-or-later`. Per-file SPDX headers identify which
+license applies to each source file.
+
 ## OpenPuck
 
 - Project: **OpenPuck** — <https://github.com/safijari/openpuck>
@@ -72,8 +78,13 @@ firmware HAL builds on findings from:
   specification cited in `crates/sdr-core/src/lo_plan.rs`.
 - **jochenhammes/esp32-sdr-trx** (0BSD) — ESP32-S3 transceiver register mappings
   and timing notes.
-- **ESP-DECT/esp-dect** (GPL-3.0-or-later) — DECT reception findings referenced
-  by the upstream SDR work.
+- **ESP-DECT/esp-dect** — the repository as a whole is
+  **AGPL-3.0-or-later** per its upstream README
+  (<https://github.com/ESP-DECT/esp-dect>); the specific
+  `components/dect_phy/dect_rx.c` and `components/dect_phy/dect_mac.c`
+  reception findings referenced by esp32-sdr-rs are
+  **GPL-3.0-or-later** per their file headers. No ESP-DECT source code is
+  included in PhantomPuck.
 - **Keven-Crick/esp32-space-observatory** (GPL-3.0) — inspiration for
   single-cycle `nop.n` sled `CCOUNT` trigger alignment and cached-register PLL
   hopping.
@@ -149,7 +160,11 @@ The firmware depends on published crates from the Rust ecosystem, including:
 
 The full resolved firmware dependency inventory (direct and transitive, with
 the license expression declared by each crate and its repository URL) is in
-[`DEPENDENCIES.md`](DEPENDENCIES.md).
+[`DEPENDENCIES.md`](DEPENDENCIES.md). That file also lists the separate host-tool
+dependencies: the optional Python `hidapi` package used by
+`tools/phantom_config.py`, the Python standard library, and Node.js used only
+for the CI syntax check. None of those host packages are bundled in the
+firmware release archive.
 
 The standard MIT and Apache-2.0 license texts are included at
 [`licenses/MIT.txt`](licenses/MIT.txt) and

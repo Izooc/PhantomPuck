@@ -12,17 +12,22 @@ on:
         type: string
         default: "v0.1.0"
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
-  release:
-    name: Build and publish release artifacts
+  build:
+    name: Build firmware
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Install espup and ESP32-S3 toolchain
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cargo install espup
           espup install --targets esp32s3
@@ -35,18 +40,56 @@ jobs:
           cargo +esp build --release --target xtensa-esp32s3-none-elf \
             --no-default-features --features esp32s3 --bin phantom_sniffer
       - name: Package release files
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           mkdir -p dist
           cp firmware/target/xtensa-esp32s3-none-elf/release/phantom_puck dist/
           cp firmware/target/xtensa-esp32s3-none-elf/release/phantom_sniffer dist/
           cp tools/remap.html dist/
           cp tools/phantom_config.py dist/
+          cp LICENSE THIRD_PARTY_NOTICES.md DEPENDENCIES.md README.md dist/
+          cp -R licenses dist/
+          printf 'PhantomPuck release %s\nCorresponding source: %s/%s/tree/%s\n' \
+            "$RELEASE_TAG" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RELEASE_TAG" > dist/SOURCE.txt
           cd dist
-          sha256sum phantom_puck phantom_sniffer remap.html phantom_config.py > SHA256SUMS
+          chmod +x phantom_puck phantom_sniffer
+          sha256sum phantom_puck phantom_sniffer remap.html phantom_config.py \
+            LICENSE THIRD_PARTY_NOTICES.md DEPENDENCIES.md README.md SOURCE.txt \
+            licenses/* > SHA256SUMS
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: phantom-puck-release
+          path: dist/
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: phantom-puck-release
+          path: dist
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           target_commitish: ${{ github.sha }}
-          files: dist/*
+          files: |
+            dist/phantom_puck
+            dist/phantom_sniffer
+            dist/remap.html
+            dist/phantom_config.py
+            dist/LICENSE
+            dist/THIRD_PARTY_NOTICES.md
+            dist/DEPENDENCIES.md
+            dist/README.md
+            dist/SOURCE.txt
+            dist/SHA256SUMS
+            dist/licenses/*
           generate_release_notes: true

@@ -2,7 +2,9 @@
 name = "phantom-puck-fw"
 version = "0.1.0"
 edition = "2024"
-license = "AGPL-3.0-only"
+# Mixed licensing: PhantomPuck files are AGPL-3.0-only; files originating from
+# esp32-sdr-rs remain GPL-3.0-or-later (see THIRD_PARTY_NOTICES.md).
+license = "AGPL-3.0-only AND GPL-3.0-or-later"
 publish = false
 
 [workspace]

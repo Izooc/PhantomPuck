@@ -211,7 +211,7 @@ phantom-puck/
 ├── .github/workflows/         # CI (host checks, firmware builds, tools) + release artifacts
 ├── LICENSE                    # AGPL-3.0-only
 ├── THIRD_PARTY_NOTICES.md     # attribution, third-party license texts, trademarks
-├── DEPENDENCIES.md            # resolved firmware crate/license inventory
+├── DEPENDENCIES.md            # host-tool + resolved firmware crate/license inventory
 ├── licenses/                  # GPL-3.0, MIT, and Apache-2.0 texts
 ├── CHANGELOG.md
 └── CONTRIBUTING.md
@@ -244,4 +244,4 @@ This project builds on the following open work:
 
 **PhantomPuck is licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`)**, because it is a derivative work of OpenPuck (AGPL-3.0). See [`LICENSE`](LICENSE). The vendored `crates/sdr-core` from esp32-sdr-rs retains its original **GPL-3.0-or-later** license; see [`licenses/GPL-3.0.txt`](licenses/GPL-3.0.txt). GPLv3 and AGPLv3 permit combining covered modules in one project (see GPLv3 §13 and AGPLv3 §13).
 
-Full attribution, third-party license texts, trademark notices, and the resolved firmware dependency inventory are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`DEPENDENCIES.md`](DEPENDENCIES.md).
+Full attribution, third-party license texts, trademark notices, the host-tool dependency scope, and the resolved firmware dependency inventory are in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`DEPENDENCIES.md`](DEPENDENCIES.md).
