@@ -90,7 +90,7 @@ The new mode is saved and the board restarts. Pair the controller in Steam Contr
 
 ## Change settings and remap paddles
 
-Open [`tools/remap.html`](tools/remap.html) in Chrome or Edge, connect the board in Steam Controller Puck mode, make your changes, and choose **Save all modes**. The page can change paddle mappings, radio settings, and the USB mode, and shows connection status and saved pairings.
+Open the web configurator at [PhantomPuck](https://izooc.github.io/PhantomPuck/) (or [`tools/remap.html`](tools/remap.html) locally) in Chrome or Edge, connect the board in Steam Controller Puck mode, make your changes, and choose **Save all modes**. The page can change paddle mappings, radio settings, and the USB mode, and shows connection status and saved pairings.
 
 There is also a command-line tool at [`tools/phantom_config.py`](tools/phantom_config.py). It requires Python and `hidapi` (`pip install hidapi`); run it with `--help` to see available commands.
 
