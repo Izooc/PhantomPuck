@@ -1,0 +1,75 @@
+[package]
+name = "phantom-puck-fw"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace]
+
+[lib]
+name = "phantom_puck_fw"
+path = "src/lib.rs"
+
+[features]
+default = []
+
+# ESP32-S3 radio HAL + 128-bit PIE SIMD support.
+esp32s3 = [
+    "esp-hal/esp32s3",
+    "esp-phy/esp32s3",
+    "esp-bootloader-esp-idf/esp32s3",
+]
+
+# Explicit compile-time opt-in for RF transmission. Without this, only RX-only
+# builds (such as the sniffer) compile; the puck binary requires it.
+tx = []
+# Sniffer: log over the built-in USB Serial/JTAG console instead of UART0.
+sniffer-usb = []
+# Sniffer: listen on the discovery rendezvous channel (2) instead of the
+# persisted session channel.
+sniffer-discovery = []
+
+[[bin]]
+name = "phantom_puck"
+path = "src/bin/phantom_puck.rs"
+required-features = ["esp32s3", "tx"]
+
+[[bin]]
+name = "phantom_sniffer"
+path = "src/bin/phantom_sniffer.rs"
+required-features = ["esp32s3"]
+
+[dependencies]
+sdr-core = { path = "../crates/sdr-core" }
+puck-protocol = { path = "../crates/puck-protocol" }
+esp-hal = { version = "1", features = ["unstable"] }
+esp-phy = { version = ">=0.1, <1" }
+esp-bootloader-esp-idf = { version = ">=0.4, <1" }
+static_cell = "2"
+embassy-usb = { version = "0.7.0", default-features = false, features = [
+    "device",
+    "max-interface-count-6",
+    "max-handler-count-6",
+] }
+embassy-time = { version = "0.5.2", default-features = false, features = [
+    "tick-hz-1_000_000",
+] }
+embassy-time-driver = "0.2.3"
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cast_possible_truncation = "allow"
+cast_possible_wrap = "allow"
+cast_sign_loss = "allow"
+module_name_repetitions = "allow"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

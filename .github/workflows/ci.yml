@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format check
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --workspace
+      - name: Docs
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
+
+  firmware:
+    name: ESP32-S3 firmware builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install espup and ESP32-S3 toolchain
+        run: |
+          cargo install espup
+          espup install --targets esp32s3
+      - name: Build firmware
+        run: |
+          source ~/export-esp.sh
+          cd firmware
+          cargo +esp build --release --target xtensa-esp32s3-none-elf \
+            --no-default-features --features esp32s3,tx --bin phantom_puck
+          cargo +esp build --release --target xtensa-esp32s3-none-elf \
+            --no-default-features --features esp32s3 --bin phantom_sniffer
+          cargo +esp build --release --target xtensa-esp32s3-none-elf \
+            --no-default-features --features esp32s3,sniffer-usb --bin phantom_sniffer
+          cargo +esp build --release --target xtensa-esp32s3-none-elf \
+            --no-default-features --features esp32s3,sniffer-discovery --bin phantom_sniffer
+
+  tools:
+    name: Host tools syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check and test Python CLI
+        run: |
+          python3 -m py_compile tools/phantom_config.py
+          cd tools && python3 -m unittest -v test_phantom_config.py
+      - name: Check WebHID UI JavaScript
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("tools/remap.html").read_text()
+          match = re.search(r"<script>(.*?)</script>", html, re.S)
+          if not match:
+              raise SystemExit("no script block found in tools/remap.html")
+          Path("/tmp/remap.js").write_text(match.group(1))
+          PY
+          node --check /tmp/remap.js

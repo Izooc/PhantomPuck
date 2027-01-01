@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish release artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install espup and ESP32-S3 toolchain
+        run: |
+          cargo install espup
+          espup install --targets esp32s3
+      - name: Build firmware
+        run: |
+          source ~/export-esp.sh
+          cd firmware
+          cargo +esp build --release --target xtensa-esp32s3-none-elf \
+            --no-default-features --features esp32s3,tx --bin phantom_puck
+          cargo +esp build --release --target xtensa-esp32s3-none-elf \
+            --no-default-features --features esp32s3 --bin phantom_sniffer
+      - name: Package release files
+        run: |
+          mkdir -p dist
+          cp firmware/target/xtensa-esp32s3-none-elf/release/phantom_puck dist/
+          cp firmware/target/xtensa-esp32s3-none-elf/release/phantom_sniffer dist/
+          cp tools/remap.html dist/
+          cp tools/phantom_config.py dist/
+          cd dist
+          sha256sum phantom_puck phantom_sniffer remap.html phantom_config.py > SHA256SUMS
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

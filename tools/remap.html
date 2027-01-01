@@ -1,0 +1,960 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhantomPuck Remapper</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #101318;
+    --panel: #181d25;
+    --line: #2a3340;
+    --text: #e7eef7;
+    --muted: #91a0b3;
+    --accent: #67c9ff;
+    --ok: #7ee2a8;
+    --err: #ff8c8c;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 40px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  p { margin: 0 0 12px; color: var(--muted); }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    margin: 14px 0;
+  }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  select, button {
+    background: #11161d;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font: inherit;
+  }
+  select { width: 100%; }
+  button { cursor: pointer; }
+  button.primary { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .modes { display: flex; gap: 8px; margin-bottom: 14px; }
+  .modes button.active { background: #1e3a4d; border-color: var(--accent); color: #fff; }
+  .grid {
+    display: grid;
+    grid-template-columns: 72px 1fr;
+    gap: 10px 12px;
+    align-items: center;
+  }
+  .grid label { padding-top: 4px; }
+  #status {
+    white-space: pre-wrap;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px;
+    color: var(--muted);
+    min-height: 20px;
+  }
+  #status .ok { color: var(--ok); }
+  #status .err { color: var(--err); }
+  code { color: var(--text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>PhantomPuck Remapper</h1>
+  <p>
+    Configures the four back buttons (L4/R4/L5/R5) for DualSense, Xbox 360 and Switch Pro modes.
+    Requires Chrome or Edge with WebHID. Put the puck in <b>Steam Controller Puck mode</b>
+    (hold all four back paddles + <b>A</b>), connect it over USB, then press Connect.
+  </p>
+
+  <div class="card">
+    <div class="row">
+      <button id="connect" class="primary">Connect puck</button>
+      <button id="reload" disabled>Reload from puck</button>
+      <button id="save" disabled>Save all modes</button>
+      <button id="reset" disabled>Reset remaps</button>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <b>Live status</b>
+      <button id="refreshstatus" disabled>Refresh status</button>
+    </div>
+    <div id="live" style="margin-top:10px;color:var(--muted);font-size:12px;white-space:pre-wrap">Connect to read live link diagnostics.</div>
+    <div id="slots" style="margin-top:10px"></div>
+  </div>
+
+  <div class="card">
+    <div class="modes" id="modes"></div>
+    <div class="grid" id="mapping"></div>
+    <p style="margin-top:14px">
+      Changes are written to the puck's flash when you press <b>Save all modes</b>.
+      Switch back to the target controller mode after saving.
+    </p>
+  </div>
+
+  <div class="card">
+    <b>Radio settings</b>
+    <div class="grid" style="margin-top:10px">
+      <label for="rxgain">RX gain</label>
+      <div class="row">
+        <input id="rxgain" type="range" min="0" max="100" step="1" style="flex:1; min-width:180px">
+        <span id="rxgainv" style="min-width:48px; text-align:right">—</span>
+      </div>
+      <label for="txamp">TX amp</label>
+      <div class="row">
+        <input id="txamp" type="range" min="1" max="511" step="1" style="flex:1; min-width:180px">
+        <span id="txampv" style="min-width:48px; text-align:right">—</span>
+      </div>
+      <label for="rfchannel">Session channel</label>
+      <div class="row">
+        <input id="rfchannel" type="range" min="2" max="80" step="1" style="flex:1; min-width:180px">
+        <span id="rfchannelv" style="min-width:64px; text-align:right">—</span>
+      </div>
+      <label for="pollperiod">Poll period</label>
+      <div class="row">
+        <input id="pollperiod" type="range" min="1000" max="5000" step="100" style="flex:1; min-width:180px">
+        <span id="pollperiodv" style="min-width:64px; text-align:right">—</span>
+      </div>
+      <label for="rssioffset">RSSI offset</label>
+      <div class="row">
+        <input id="rssioffset" type="range" min="0" max="60" step="1" style="flex:1; min-width:180px">
+        <span id="rssioffsetv" style="min-width:64px; text-align:right">—</span>
+      </div>
+    </div>
+    <p style="margin-top:10px">
+      Defaults: RX gain 50%, TX amplitude 240, hardware RX AGC off, auto re-tune on, adaptive poll on,
+      session channel 18, poll period 2000 µs (500 Hz), RSSI offset 20 dB. TX amplitude is capped by the
+      SC2 modulator at 511; dynamic link boost raises the effective TX amplitude to 511 when acquiring or
+      when the live reply rate is below 55% and releases it at 70%. When the smoothed raw RSSI is very strong
+      (≥ -45 dBm), too-close backoff lowers TX amplitude to at most 160 and disables TX boost until RSSI falls
+      to -50 dBm. RX gain (fixed at the configured value, default 50%) and poll period are applied immediately in Steam
+      mode; other modes use them on the next mode switch/boot. Session channel changes cause the controller
+      to re-adopt the session via the discovery beacon. Adaptive polling halves the period below 75% reply
+      rate (more receive attempts) and doubles it at ≥ 75% (less airtime, max 5000 µs). RSSI offset raises or
+      lowers the dBm value reported to Steam in status report <code>0x7B</code> (Steam: &gt; -50 Excellent,
+      &gt; -55 Good, &gt; -60 Ok, else Weak). Use <b>Auto-tune signal</b> to sweep candidate settings while
+      holding the controller at your normal play distance.
+    </p>
+    <div class="row">
+      <button id="autotune" disabled>Auto-tune signal (~8 s)</button>
+      <span id="autotunev" style="color:var(--muted)"></span>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label for="usbmode" style="text-transform:none; letter-spacing:0">USB mode</label>
+      <select id="usbmode" disabled style="width:auto">
+        <option value="0">Steam Puck</option>
+        <option value="1">DualSense</option>
+        <option value="2">Xbox 360</option>
+        <option value="3">Switch Pro</option>
+      </select>
+      <button id="applymode" disabled>Apply mode (reboot)</button>
+      <button id="resetradio" disabled>Reset radio defaults</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label style="display:inline-flex; align-items:center; gap:8px; text-transform:none; letter-spacing:0; color:var(--text)">
+        <input type="checkbox" id="autoretune">
+        Auto restore safe radio defaults after link loss
+      </label>
+      <label style="display:inline-flex; align-items:center; gap:8px; text-transform:none; letter-spacing:0; color:var(--text)">
+        <input type="checkbox" id="adaptivepoll">
+        Adaptive poll (halve period below 75%, double at ≥ 75%)
+      </label>
+      <label style="display:inline-flex; align-items:center; gap:8px; text-transform:none; letter-spacing:0; color:var(--text)">
+        <input type="checkbox" id="rxagc">
+        Use hardware RX AGC (automatic boost/attenuation)
+      </label>
+    </div>
+  </div>
+
+  <div class="card">
+    <b>Target notes</b>
+    <ul style="margin:8px 0 0; color:var(--muted); padding-left:20px">
+      <li>DualSense: A = Cross (south), B = Circle (east), X = Square (west), Y = Triangle (north).</li>
+      <li>Xbox 360: A = A (south), B = B (east), X = X (west), Y = Y (north).</li>
+      <li>Switch Pro: A = A (right), B = B (bottom), X = X (top), Y = Y (left). SC2 face buttons are already translated to this physical layout.</li>
+      <li>Targets marked unavailable in a mode are ignored by that host presentation.</li>
+    </ul>
+  </div>
+</main>
+
+<script>
+(() => {
+  const VID = 0x28de;
+  const PID = 0x1304;
+  const REPORT_ID = 2;
+  const MAGIC = [0x54, 0x43, 0x46, 0x47]; // "TCFG"
+  const BACKS = ["L4", "R4", "L5", "R5"];
+  const MODE_NAMES = { 1: "DualSense", 2: "Xbox 360", 3: "Switch Pro" };
+  const MODE_ORDER = [1, 2, 3];
+  const DEFAULTS = [
+    [5, 6, 7, 8],
+    [5, 6, 7, 8],
+    [5, 6, 7, 8],
+    [5, 6, 7, 8],
+  ];
+  const DEFAULT_RX_GAIN = 50;
+  const DEFAULT_TX_AMP = 240;
+  const DEFAULT_RSSI_OFFSET = 20;
+  const STATUS_LEN = 55;
+  const USB_MODE_NAMES = ["Steam Puck", "DualSense", "Xbox 360", "Switch Pro"];
+  const BATTERY_STATE_NAMES = { 0: "unknown", 1: "discharging", 2: "charging", 4: "charging-done" };
+
+  function s8(v) { return v >= 128 ? v - 256 : v; }
+  function u16le(d, o) { return d[o] | (d[o + 1] << 8); }
+  function s16le(d, o) { const v = u16le(d, o); return v >= 0x8000 ? v - 0x10000 : v; }
+  function u32le(d, o) {
+    return (d[o] | (d[o + 1] << 8) | (d[o + 2] << 16) | (d[o + 3] << 24)) >>> 0;
+  }
+  function rssiLabel(dbm) {
+    if (dbm > -50) return "Excellent";
+    if (dbm > -55) return "Good";
+    if (dbm > -60) return "Ok";
+    return "Weak";
+  }
+  function reportedDbm(linkRssi, offset) {
+    if (linkRssi === 0) return -35;
+    const mag = Math.min(95, Math.max(25, Math.max(0, linkRssi - offset)));
+    return -mag;
+  }
+
+  const TARGETS = {
+    1: {
+      0: "Disabled",
+      1: "Cross (A)",
+      2: "Circle (B)",
+      3: "Square (X)",
+      4: "Triangle (Y)",
+      5: "L1",
+      6: "R1",
+      7: "L3",
+      8: "R3",
+      9: "Create / Share",
+      10: "Options / Start",
+      11: "PS / Home",
+      12: "D-pad Up",
+      13: "D-pad Down",
+      14: "D-pad Left",
+      15: "D-pad Right",
+      16: "Touchpad click",
+      17: "Mute",
+      19: "L2 / LT",
+      20: "R2 / RT",
+    },
+    2: {
+      0: "Disabled",
+      1: "A",
+      2: "B",
+      3: "X",
+      4: "Y",
+      5: "LB",
+      6: "RB",
+      7: "L3",
+      8: "R3",
+      9: "Back / View",
+      10: "Start / Menu",
+      11: "Guide",
+      12: "D-pad Up",
+      13: "D-pad Down",
+      14: "D-pad Left",
+      15: "D-pad Right",
+      19: "LT",
+      20: "RT",
+    },
+    3: {
+      0: "Disabled",
+      1: "A (right)",
+      2: "B (bottom)",
+      3: "X (top)",
+      4: "Y (left)",
+      5: "L",
+      6: "R",
+      7: "L3",
+      8: "R3",
+      9: "Minus",
+      10: "Plus",
+      11: "Home",
+      12: "D-pad Up",
+      13: "D-pad Down",
+      14: "D-pad Left",
+      15: "D-pad Right",
+      18: "Capture",
+      19: "ZL",
+      20: "ZR",
+    },
+  };
+
+  let remap = DEFAULTS.map((row) => row.slice());
+  let rxGain = DEFAULT_RX_GAIN;
+  let txAmp = DEFAULT_TX_AMP;
+  let autoRetune = false;
+  let adaptivePoll = true;
+  let rxAgc = false;
+  let sessionChannel = 18;
+  let pollPeriodUs = 2000;
+  let rssiOffsetDb = DEFAULT_RSSI_OFFSET;
+  let usbMode = 0;
+  let device = null;
+  let currentMode = 1;
+  let statusTimer = null;
+  let statusInFlight = false;
+
+  const $ = (id) => document.getElementById(id);
+  const statusEl = $("status");
+  const modesEl = $("modes");
+  const mappingEl = $("mapping");
+  const connectBtn = $("connect");
+  const reloadBtn = $("reload");
+  const saveBtn = $("save");
+  const resetBtn = $("reset");
+  const rxGainInput = $("rxgain");
+  const rxGainLabel = $("rxgainv");
+  const txAmpInput = $("txamp");
+  const txAmpLabel = $("txampv");
+  const autoTuneBtn = $("autotune");
+  const autoTuneLabel = $("autotunev");
+  const autoRetuneInput = $("autoretune");
+  const adaptivePollInput = $("adaptivepoll");
+  const rxAgcInput = $("rxagc");
+  const rfChannelInput = $("rfchannel");
+  const rfChannelLabel = $("rfchannelv");
+  const pollPeriodInput = $("pollperiod");
+  const pollPeriodLabel = $("pollperiodv");
+  const rssiOffsetInput = $("rssioffset");
+  const rssiOffsetLabel = $("rssioffsetv");
+  const usbModeInput = $("usbmode");
+  const applyModeBtn = $("applymode");
+  const resetRadioBtn = $("resetradio");
+  const refreshStatusBtn = $("refreshstatus");
+  const liveEl = $("live");
+  const slotsEl = $("slots");
+
+  function log(message, cls) {
+    const line = document.createElement("div");
+    if (cls) line.className = cls;
+    line.textContent = message;
+    statusEl.replaceChildren(line);
+  }
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  function findMagic(bytes) {
+    for (let i = 0; i + 3 < bytes.length; i++) {
+      if (bytes[i] === MAGIC[0] && bytes[i + 1] === MAGIC[1] &&
+          bytes[i + 2] === MAGIC[2] && bytes[i + 3] === MAGIC[3]) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  function toBytes(value) {
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+
+  function buildFeature(payload) {
+    const out = new Uint8Array(63);
+    out[0] = 0xA4; // local command channel
+    out[1] = payload.length;
+    out.set(payload, 2);
+    return out;
+  }
+
+  async function waitReply(op) {
+    for (let attempt = 0; attempt < 25; attempt++) {
+      try {
+        const view = await device.receiveFeatureReport(REPORT_ID);
+        const bytes = toBytes(view);
+        const pos = findMagic(bytes);
+        if (pos >= 0 && bytes.length >= pos + 6 && bytes[pos + 4] === op) {
+          return {
+            status: bytes[pos + 5],
+            data: bytes.slice(pos + 6),
+          };
+        }
+      } catch (_) {
+        // Some HID backends fail a receive while no new feature data is staged; retry briefly.
+      }
+      await sleep(8);
+    }
+    throw new Error("Timed out waiting for puck reply (op 0x" + op.toString(16) + ")");
+  }
+
+  let ioChain = Promise.resolve();
+  function sendRequest(payload, op) {
+    const run = async () => {
+      if (!device) {
+        throw new Error("Puck is not connected");
+      }
+      await device.sendFeatureReport(REPORT_ID, buildFeature(payload));
+      return await waitReply(op);
+    };
+    const result = ioChain.then(run, run);
+    ioChain = result.catch(() => {});
+    return result;
+  }
+
+  async function readAll() {
+    const reply = await sendRequest(new Uint8Array([...MAGIC, 0x02]), 0x02);
+    if (reply.status !== 0 || reply.data.length < 16) {
+      throw new Error("Puck rejected config read (status " + reply.status + ")");
+    }
+    const d = reply.data;
+    remap = [];
+    for (let m = 0; m < 4; m++) {
+      remap.push(Array.from(d.slice(m * 4, m * 4 + 4)));
+    }
+    const gainReply = await sendRequest(new Uint8Array([...MAGIC, 0x06]), 0x06);
+    if (gainReply.status === 0 && gainReply.data.length >= 1) {
+      rxGain = gainReply.data[0];
+    }
+    const ampReply = await sendRequest(new Uint8Array([...MAGIC, 0x08]), 0x08);
+    if (ampReply.status === 0 && ampReply.data.length >= 2) {
+      txAmp = ampReply.data[0] | (ampReply.data[1] << 8);
+    }
+    const arReply = await sendRequest(new Uint8Array([...MAGIC, 0x0C]), 0x0C);
+    if (arReply.status === 0 && arReply.data.length >= 1) {
+      autoRetune = arReply.data[0] !== 0;
+    }
+    const agcReply = await sendRequest(new Uint8Array([...MAGIC, 0x0E]), 0x0E);
+    if (agcReply.status === 0 && agcReply.data.length >= 1) {
+      rxAgc = agcReply.data[0] !== 0;
+    }
+    const chReply = await sendRequest(new Uint8Array([...MAGIC, 0x10]), 0x10);
+    if (chReply.status === 0 && chReply.data.length >= 1) {
+      sessionChannel = chReply.data[0];
+    }
+    const ppReply = await sendRequest(new Uint8Array([...MAGIC, 0x12]), 0x12);
+    if (ppReply.status === 0 && ppReply.data.length >= 2) {
+      pollPeriodUs = ppReply.data[0] | (ppReply.data[1] << 8);
+    }
+    const offReply = await sendRequest(new Uint8Array([...MAGIC, 0x1B]), 0x1B);
+    if (offReply.status === 0 && offReply.data.length >= 1) {
+      rssiOffsetDb = offReply.data[0];
+    }
+    const adaptiveReply = await sendRequest(new Uint8Array([...MAGIC, 0x1D]), 0x1D);
+    if (adaptiveReply.status === 0 && adaptiveReply.data.length >= 1) {
+      adaptivePoll = adaptiveReply.data[0] !== 0;
+    }
+    const modeReply = await sendRequest(new Uint8Array([...MAGIC, 0x14]), 0x14);
+    if (modeReply.status === 0 && modeReply.data.length >= 1) {
+      usbMode = modeReply.data[0];
+    }
+    renderRadio();
+  }
+
+  async function saveAll() {
+    const payload = new Uint8Array(21);
+    payload.set([...MAGIC, 0x04], 0);
+    let k = 5;
+    for (let m = 0; m < 4; m++) {
+      for (let b = 0; b < 4; b++) {
+        payload[k++] = remap[m][b] & 0xff;
+      }
+    }
+    const reply = await sendRequest(payload, 0x04);
+    if (reply.status !== 0) {
+      throw new Error("Puck rejected remap write (status " + reply.status + ")");
+    }
+    const gainReply = await sendRequest(
+      new Uint8Array([...MAGIC, 0x05, rxGain & 0xff]), 0x05);
+    if (gainReply.status !== 0) {
+      throw new Error("Puck rejected RX gain write (status " + gainReply.status + ")");
+    }
+    const ampReply = await sendRequest(
+      new Uint8Array([...MAGIC, 0x07, txAmp & 0xff, (txAmp >> 8) & 0xff]), 0x07);
+    if (ampReply.status !== 0) {
+      throw new Error("Puck rejected TX amplitude write (status " + ampReply.status + ")");
+    }
+    const arReply = await sendRequest(
+      new Uint8Array([...MAGIC, 0x0B, autoRetune ? 1 : 0]), 0x0B);
+    if (arReply.status !== 0) {
+      throw new Error("Puck rejected auto re-tune write (status " + arReply.status + ")");
+    }
+    const agcErr = await sendRequest(
+      new Uint8Array([...MAGIC, 0x0D, rxAgc ? 1 : 0]), 0x0D);
+    if (agcErr.status !== 0) {
+      throw new Error("Puck rejected RX AGC write (status " + agcErr.status + ")");
+    }
+    const chErr = await sendRequest(
+      new Uint8Array([...MAGIC, 0x0F, sessionChannel & 0xff]), 0x0F);
+    if (chErr.status !== 0) {
+      throw new Error("Puck rejected session channel write (status " + chErr.status + ")");
+    }
+    const ppErr = await sendRequest(
+      new Uint8Array([...MAGIC, 0x11, pollPeriodUs & 0xff, (pollPeriodUs >> 8) & 0xff]), 0x11);
+    if (ppErr.status !== 0) {
+      throw new Error("Puck rejected poll period write (status " + ppErr.status + ")");
+    }
+    const offErr = await sendRequest(
+      new Uint8Array([...MAGIC, 0x1A, rssiOffsetDb & 0xff]), 0x1A);
+    if (offErr.status !== 0) {
+      throw new Error("Puck rejected RSSI offset write (status " + offErr.status + ")");
+    }
+    const adaptiveErr = await sendRequest(
+      new Uint8Array([...MAGIC, 0x1C, adaptivePoll ? 1 : 0]), 0x1C);
+    if (adaptiveErr.status !== 0) {
+      throw new Error("Puck rejected adaptive poll write (status " + adaptiveErr.status + ")");
+    }
+    // Let the firmware's main loop persist the dirty sector to flash.
+    await sleep(250);
+    log("Saved remaps, RX gain (" + rxGain + "%), TX amplitude (" + txAmp + "), auto re-tune " + (autoRetune ? "on" : "off") + ", adaptive poll " + (adaptivePoll ? "on" : "off") + ", hardware AGC " + (rxAgc ? "on" : "off") + ", channel " + sessionChannel + ", poll " + pollPeriodUs + " us, RSSI offset " + rssiOffsetDb + " dB to flash.", "ok");
+  }
+
+  async function resetDefaults() {
+    const reply = await sendRequest(new Uint8Array([...MAGIC, 0x03]), 0x03);
+    if (reply.status !== 0) {
+      throw new Error("Puck rejected reset (status " + reply.status + ")");
+    }
+    await sleep(200);
+    await readAll();
+    render();
+    log("Reset all mode remaps to defaults (L4=LB, R4=RB, L5=L3, R5=R3).", "ok");
+  }
+
+  function renderModes() {
+    modesEl.replaceChildren();
+    for (const mode of MODE_ORDER) {
+      const btn = document.createElement("button");
+      btn.textContent = MODE_NAMES[mode];
+      if (mode === currentMode) btn.classList.add("active");
+      btn.onclick = () => {
+        currentMode = mode;
+        render();
+      };
+      modesEl.appendChild(btn);
+    }
+  }
+
+  function renderMapping() {
+    mappingEl.replaceChildren();
+    const targets = TARGETS[currentMode];
+    for (let b = 0; b < 4; b++) {
+      const label = document.createElement("label");
+      label.textContent = BACKS[b];
+      const sel = document.createElement("select");
+      for (const [codeStr, name] of Object.entries(targets)) {
+        const code = Number(codeStr);
+        const opt = document.createElement("option");
+        opt.value = String(code);
+        opt.textContent = name + " (code " + code + ")";
+        sel.appendChild(opt);
+      }
+      sel.value = String(remap[currentMode][b]);
+      sel.onchange = () => {
+        remap[currentMode][b] = Number(sel.value);
+      };
+      mappingEl.appendChild(label);
+      mappingEl.appendChild(sel);
+    }
+  }
+
+  async function runAutoTune() {
+    if (!device) return;
+    autoTuneBtn.disabled = true;
+    try {
+      log("Starting auto-tune sweep (~8 s: gain/amplitude sweep on the current channel, channel fallback if silent). Hold the controller at your normal play distance...");
+      const start = await sendRequest(new Uint8Array([...MAGIC, 0x09]), 0x09);
+      if (start.status !== 0) {
+        throw new Error("Puck rejected auto-tune start (status " + start.status + ")");
+      }
+      let state = 1;
+      while (state === 1) {
+        await sleep(250);
+        const st = await sendRequest(new Uint8Array([...MAGIC, 0x0A]), 0x0A);
+        if (st.status !== 0 || st.data.length < 8) {
+          throw new Error("Auto-tune status request failed");
+        }
+        state = st.data[0];
+        const idx = Math.min(st.data[1] + 1, st.data[2]);
+        const total = st.data[2];
+        const bestGain = st.data[3];
+        const bestAmp = st.data[4] | (st.data[5] << 8);
+        const replies = st.data[6] | (st.data[7] << 8);
+        autoTuneLabel.textContent = idx + "/" + total + " best RX " + bestGain + "% TX " + bestAmp + " replies " + replies;
+      }
+      await sleep(350);
+      await readAll();
+      render();
+      log("Auto-tune complete: RX gain " + rxGain + "%, TX amplitude " + txAmp + ". Saved to flash.", "ok");
+      autoTuneLabel.textContent = "";
+    } catch (err) {
+      log(String(err), "err");
+    } finally {
+      autoTuneBtn.disabled = !device;
+    }
+  }
+
+  autoTuneBtn.onclick = runAutoTune;
+
+  function parseStatus(d) {
+    if (d.length < STATUS_LEN) {
+      throw new Error("Short status reply (" + d.length + " bytes)");
+    }
+    const st = {
+      version: d[0] + "." + d[1] + "." + d[2],
+      mode: d[3],
+      usedMask: d[4],
+      liveMask: d[5],
+      activeSlot: d[6],
+      activeDbm: s8(d[7]),
+      rawRssi: s16le(d, 8),
+      healthPct: d[10],
+      rssiOffsetDb: d[11],
+      polls: u32le(d, 12),
+      replies: u32le(d, 16),
+      relays: u32le(d, 20),
+      rxGain: d[24],
+      txAmp: u16le(d, 25),
+      rxAgc: d[27] !== 0,
+      channel: d[28],
+      pollPeriodUs: u16le(d, 29),
+      autoRetune: (d[31] & 1) !== 0,
+      adaptivePoll: (d[31] & 2) !== 0,
+      txBoost: (d[31] & 4) !== 0,
+      linkBackoff: (d[31] & 8) !== 0,
+      autoTuneActive: (d[32] & 1) !== 0,
+      autoTuneDone: (d[32] & 2) !== 0,
+      autoTunePhase: d[33],
+      autoTuneIdx: d[34],
+      autoTuneBestIdx: d[35],
+      autoTuneBestReplies: u16le(d, 36),
+      autoTuneBestChannel: d[38],
+      slots: [],
+    };
+    for (let i = 0; i < 4; i++) {
+      const o = 39 + i * 4;
+      const flags = d[o];
+      st.slots.push({
+        used: (flags & 1) !== 0,
+        hasReply: (flags & 2) !== 0,
+        live: (flags & 4) !== 0,
+        poweredOff: (flags & 8) !== 0,
+        batteryState: d[o + 1],
+        battery: d[o + 2],
+        linkRssi: d[o + 3],
+      });
+    }
+    return st;
+  }
+
+  async function clearBond(slot) {
+    if (!device) return;
+    if (!window.confirm("Forget the bonded controller in slot " + slot + "?")) return;
+    try {
+      const reply = await sendRequest(new Uint8Array([...MAGIC, 0x18, slot]), 0x18);
+      if (reply.status !== 0) {
+        throw new Error("Puck rejected clear bond (status " + reply.status + ")");
+      }
+      log("Cleared bond slot " + slot + " (used mask " + (reply.data[0] || 0).toString(2).padStart(4, "0") + ").", "ok");
+      await readStatus();
+    } catch (err) {
+      log(String(err), "err");
+    }
+  }
+
+  async function readStatus() {
+    if (!device) return;
+    const reply = await sendRequest(new Uint8Array([...MAGIC, 0x16]), 0x16);
+    if (reply.status !== 0) {
+      throw new Error("Puck rejected status request (status " + reply.status + ")");
+    }
+    const st = parseStatus(reply.data);
+    const effPollUs = st.adaptivePoll && st.liveMask !== 0
+      ? (st.healthPct >= 75
+          ? Math.min(5000, st.pollPeriodUs * 2)
+          : Math.max(1000, Math.floor(st.pollPeriodUs / 2)))
+      : st.pollPeriodUs;
+    liveEl.textContent =
+      "Firmware " + st.version + " | USB mode: " + (USB_MODE_NAMES[st.mode] || st.mode) + "\n" +
+      "Bonded " + st.usedMask.toString(2).padStart(4, "0") +
+      ", live " + st.liveMask.toString(2).padStart(4, "0") +
+      ", active slot " + st.activeSlot + "\n" +
+      "Signal: " + st.activeDbm + " dBm (" + rssiLabel(st.activeDbm) + "), raw PHY RSSI: " + st.rawRssi +
+      " dBm, reply health: " + st.healthPct + "%\n" +
+      "Counters: polls=" + st.polls + " replies=" + st.replies + " relays=" + st.relays + "\n" +
+      "Radio: RX gain " + st.rxGain + "%, TX amp " + st.txAmp +
+      " (effective " + (st.linkBackoff ? Math.min(st.txAmp, 160) : (st.txBoost ? 511 : st.txAmp)) + ")" +
+      (st.linkBackoff ? " [too-close backoff]" : "") +
+      ", AGC " + (st.rxAgc ? "on" : "off") +
+      ", channel " + st.channel + " (" + (2400 + st.channel) + " MHz), poll " + st.pollPeriodUs +
+      " µs (effective " + effPollUs + " µs)" +
+      ", auto-retune " + (st.autoRetune ? "on" : "off") +
+      ", adaptive " + (st.adaptivePoll ? "on" : "off") + "\n" +
+      "RSSI offset: " + st.rssiOffsetDb + " dB | auto-tune: " +
+      (st.autoTuneActive ? "active" : (st.autoTuneDone ? "done" : "idle")) +
+      " (phase " + st.autoTunePhase + ", idx " + st.autoTuneIdx +
+      ", best " + st.autoTuneBestIdx + " with " + st.autoTuneBestReplies +
+      " replies on channel " + st.autoTuneBestChannel + ")";
+
+    slotsEl.replaceChildren();
+    for (let i = 0; i < 4; i++) {
+      const s = st.slots[i];
+      if (!s.used) continue;
+      const row = document.createElement("div");
+      row.className = "row";
+      row.style.marginTop = "6px";
+      const text = document.createElement("span");
+      const flags = [];
+      if (s.hasReply) flags.push("seen");
+      if (s.live) flags.push("live");
+      if (s.poweredOff) flags.push("powering-off");
+      if (flags.length === 0) flags.push("silent");
+      const batt = BATTERY_STATE_NAMES[s.batteryState] || String(s.batteryState);
+      const dbm = reportedDbm(s.linkRssi, st.rssiOffsetDb);
+      text.textContent =
+        "slot " + i + ": " + flags.join(", ") + " | battery " + s.battery +
+        "% (" + batt + ") | link " + dbm + " dBm (" + rssiLabel(dbm) + ")";
+      text.style.fontSize = "12px";
+      row.appendChild(text);
+      const btn = document.createElement("button");
+      btn.textContent = "Forget";
+      btn.onclick = () => clearBond(i);
+      row.appendChild(btn);
+      slotsEl.appendChild(row);
+    }
+  }
+
+  function stopStatusPolling() {
+    if (statusTimer !== null) {
+      clearInterval(statusTimer);
+      statusTimer = null;
+    }
+    statusInFlight = false;
+  }
+
+  function startStatusPolling() {
+    stopStatusPolling();
+    statusTimer = setInterval(async () => {
+      if (!device || statusInFlight || document.hidden) return;
+      statusInFlight = true;
+      try {
+        await readStatus();
+      } catch (err) {
+        liveEl.textContent = "Status error: " + String(err);
+      } finally {
+        statusInFlight = false;
+      }
+    }, 1000);
+  }
+
+  refreshStatusBtn.onclick = async () => {
+    if (!device) return;
+    try {
+      await readStatus();
+    } catch (err) {
+      log(String(err), "err");
+    }
+  };
+
+  applyModeBtn.onclick = async () => {
+    if (!device) return;
+    try {
+      const reply = await sendRequest(new Uint8Array([...MAGIC, 0x13, usbMode]), 0x13);
+      if (reply.status !== 0) {
+        throw new Error("Puck rejected mode change (status " + reply.status + ")");
+      }
+      log("Mode change requested (" + ["Steam Puck", "DualSense", "Xbox 360", "Switch Pro"][usbMode] + "). The puck will reboot.", "ok");
+      setConnected(false);
+    } catch (err) {
+      log(String(err), "err");
+    }
+  };
+
+  resetRadioBtn.onclick = async () => {
+    if (!device) return;
+    try {
+      const reply = await sendRequest(new Uint8Array([...MAGIC, 0x15]), 0x15);
+      if (reply.status !== 0) {
+        throw new Error("Puck rejected radio reset (status " + reply.status + ")");
+      }
+      await sleep(250);
+      await readAll();
+      render();
+      log("Radio settings reset to defaults (ch 18, pp 2000 us, gain 50%, amp 240, AGC off, auto re-tune on, adaptive poll on, RSSI offset 20 dB).", "ok");
+    } catch (err) {
+      log(String(err), "err");
+    }
+  };
+
+  usbModeInput.onchange = () => {
+    usbMode = Number(usbModeInput.value);
+  };
+
+  function renderRadio() {
+    rxGainInput.value = String(rxGain);
+    rxGainLabel.textContent = rxGain + "%";
+    txAmpInput.value = String(txAmp);
+    txAmpLabel.textContent = String(txAmp);
+    autoRetuneInput.checked = autoRetune;
+    adaptivePollInput.checked = adaptivePoll;
+    rxAgcInput.checked = rxAgc;
+    rfChannelInput.value = String(sessionChannel);
+    rfChannelLabel.textContent = String(sessionChannel) + " (" + (2400 + sessionChannel) + " MHz)";
+    pollPeriodInput.value = String(pollPeriodUs);
+    pollPeriodLabel.textContent = String(pollPeriodUs) + " µs (" + Math.round(1000000 / pollPeriodUs) + " Hz)";
+    rssiOffsetInput.value = String(rssiOffsetDb);
+    rssiOffsetLabel.textContent = rssiOffsetDb + " dB";
+    usbModeInput.value = String(usbMode);
+  }
+
+  rxGainInput.oninput = () => {
+    rxGain = Number(rxGainInput.value);
+    rxGainLabel.textContent = rxGain + "%";
+  };
+  txAmpInput.oninput = () => {
+    txAmp = Number(txAmpInput.value);
+    txAmpLabel.textContent = String(txAmp);
+  };
+  autoRetuneInput.onchange = () => {
+    autoRetune = autoRetuneInput.checked;
+  };
+  adaptivePollInput.onchange = () => {
+    adaptivePoll = adaptivePollInput.checked;
+  };
+  rxAgcInput.onchange = () => {
+    rxAgc = rxAgcInput.checked;
+  };
+  rfChannelInput.oninput = () => {
+    sessionChannel = Number(rfChannelInput.value);
+    rfChannelLabel.textContent = String(sessionChannel) + " (" + (2400 + sessionChannel) + " MHz)";
+  };
+  pollPeriodInput.oninput = () => {
+    pollPeriodUs = Number(pollPeriodInput.value);
+    pollPeriodLabel.textContent = String(pollPeriodUs) + " µs (" + Math.round(1000000 / pollPeriodUs) + " Hz)";
+    usbModeInput.value = String(usbMode);
+  };
+  rssiOffsetInput.oninput = () => {
+    rssiOffsetDb = Number(rssiOffsetInput.value);
+    rssiOffsetLabel.textContent = rssiOffsetDb + " dB";
+  };
+
+  function render() {
+    renderModes();
+    renderMapping();
+    renderRadio();
+  }
+
+  function setConnected(connected) {
+    reloadBtn.disabled = !connected;
+    saveBtn.disabled = !connected;
+    resetBtn.disabled = !connected;
+    autoTuneBtn.disabled = !connected;
+    usbModeInput.disabled = !connected;
+    applyModeBtn.disabled = !connected;
+    resetRadioBtn.disabled = !connected;
+    refreshStatusBtn.disabled = !connected;
+    if (!connected) {
+      stopStatusPolling();
+      liveEl.textContent = "Connect to read live link diagnostics.";
+      slotsEl.replaceChildren();
+    }
+  }
+
+  connectBtn.onclick = async () => {
+    if (!("hid" in navigator)) {
+      log("WebHID is not available in this browser. Use Chrome or Edge on a secure context (file:// or localhost).", "err");
+      return;
+    }
+    connectBtn.disabled = true;
+    try {
+      const devices = await navigator.hid.requestDevice({
+        filters: [{ vendorId: VID, productId: PID }],
+      });
+      if (!devices || devices.length === 0) {
+        log("No device selected.");
+        return;
+      }
+      let lastError = null;
+      for (const d of devices) {
+        try {
+          if (!d.opened) await d.open();
+          device = d;
+          await readAll();
+          setConnected(true);
+          render();
+          try {
+            await readStatus();
+          } catch (statusErr) {
+            liveEl.textContent = "Status error: " + String(statusErr);
+          }
+          startStatusPolling();
+          log("Connected to " + (d.productName || "PhantomPuck") + " (" +
+              d.vendorId.toString(16) + ":" + d.productId.toString(16) + ").", "ok");
+          return;
+        } catch (err) {
+          lastError = err;
+          try { await d.close(); } catch (_) {}
+          device = null;
+        }
+      }
+      log("Could not reach the config channel. Make sure the puck is in Steam mode (back-4 + A). " +
+          (lastError ? String(lastError) : ""), "err");
+    } catch (err) {
+      log("Connect failed: " + String(err), "err");
+    } finally {
+      connectBtn.disabled = false;
+    }
+  };
+
+  reloadBtn.onclick = async () => {
+    try {
+      await readAll();
+      render();
+      log("Reloaded remap table from puck.", "ok");
+    } catch (err) {
+      log(String(err), "err");
+    }
+  };
+
+  saveBtn.onclick = async () => {
+    try {
+      await saveAll();
+    } catch (err) {
+      log(String(err), "err");
+    }
+  };
+
+  resetBtn.onclick = async () => {
+    try {
+      await resetDefaults();
+    } catch (err) {
+      log(String(err), "err");
+    }
+  };
+
+  if ("hid" in navigator) {
+    navigator.hid.addEventListener("disconnect", (ev) => {
+      if (device && ev.device === device) {
+        device = null;
+        stopStatusPolling();
+        liveEl.textContent = "Puck disconnected.";
+        slotsEl.replaceChildren();
+        setConnected(false);
+        log("Puck disconnected.");
+      }
+    });
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
