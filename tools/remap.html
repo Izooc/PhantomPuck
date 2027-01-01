@@ -67,6 +67,34 @@
   #status .ok { color: var(--ok); }
   #status .err { color: var(--err); }
   code { color: var(--text); }
+
+  details.card > summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  details.card > summary::-webkit-details-marker { display: none; }
+  details.card > summary::before {
+    content: "▸";
+    color: var(--accent);
+    display: inline-block;
+    transition: transform .15s ease;
+  }
+  details.card[open] > summary::before { transform: rotate(90deg); }
+  details.card[open] > summary { margin-bottom: 12px; }
+  .advanced-warning {
+    background: #2a2114;
+    border: 1px solid #7a5a22;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin: 0 0 12px;
+    color: #f1d59b;
+    font-size: 13px;
+  }
 </style>
 </head>
 <body>
@@ -107,7 +135,26 @@
   </div>
 
   <div class="card">
-    <b>Radio settings</b>
+    <b>Target notes</b>
+    <ul style="margin:8px 0 0; color:var(--muted); padding-left:20px">
+      <li>DualSense: A = Cross (south), B = Circle (east), X = Square (west), Y = Triangle (north).</li>
+      <li>Xbox 360: A = A (south), B = B (east), X = X (west), Y = Y (north).</li>
+      <li>Switch Pro: A = A (right), B = B (bottom), X = X (top), Y = Y (left). SC2 face buttons are already translated to this physical layout.</li>
+      <li>Targets marked unavailable in a mode are ignored by that host presentation.</li>
+    </ul>
+  </div>
+
+  <details class="card advanced">
+    <summary>Advanced radio settings (only if needed)</summary>
+    <div class="advanced-warning">
+      <b>Advanced settings:</b> Normal remapping does not require changing anything here.
+      TX amplitude and RX gain are adjusted automatically by the firmware to maintain the radio link.
+      Changing RX gain, TX amplitude, session channel, poll period, RSSI offset, adaptive polling, or
+      USB mode can reduce range/stability or drop the controller connection.
+      If the controller stops connecting after a change, expand this section and press
+      <b>Reset radio defaults</b>. If you switched USB presentation, hold all four back paddles + <b>A</b>
+      on the controller to return to Steam Controller Puck mode.
+    </div>
     <div class="grid" style="margin-top:10px">
       <label for="rxgain">RX gain</label>
       <div class="row">
@@ -178,17 +225,8 @@
         Use hardware RX AGC (automatic boost/attenuation)
       </label>
     </div>
-  </div>
+  </details>
 
-  <div class="card">
-    <b>Target notes</b>
-    <ul style="margin:8px 0 0; color:var(--muted); padding-left:20px">
-      <li>DualSense: A = Cross (south), B = Circle (east), X = Square (west), Y = Triangle (north).</li>
-      <li>Xbox 360: A = A (south), B = B (east), X = X (west), Y = Y (north).</li>
-      <li>Switch Pro: A = A (right), B = B (bottom), X = X (top), Y = Y (left). SC2 face buttons are already translated to this physical layout.</li>
-      <li>Targets marked unavailable in a mode are ignored by that host presentation.</li>
-    </ul>
-  </div>
 </main>
 
 <script>
